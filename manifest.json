@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YouTube Visual Customizer",
   "version": "1.0.0",
-  "description": "Applies Inter typography and clean visual styling on YouTube.",
+  "description": "Applies Inter typography and visual styling on YouTube.",
   "permissions": ["storage"],
   "host_permissions": ["*://*.youtube.com/*"],
   "content_scripts": [
