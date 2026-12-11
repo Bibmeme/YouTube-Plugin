@@ -128,7 +128,7 @@
     <div class="badge">YouTube Visual Extension</div>
     <h1>Welcome to the YouTube Visual Plugin!</h1>
     <p class="desc">
-      Choose your visual preferences and launch YouTube with custom styling.
+      Save your preferences and jump straight to YouTube with your visual scripts active.
     </p>
 
     <div class="toggles">
@@ -150,7 +150,7 @@
     </div>
 
     <button id="startBtn" class="btn-start" type="button">Start</button>
-    <div id="statusText" class="status">Ready to launch YouTube</div>
+    <div id="statusText" class="status">Ready to open YouTube</div>
   </div>
 
   <script src="plugin.js"></script>
@@ -164,6 +164,11 @@
       const ratingState = settings.classicEnabled ? "Classic UI: ON" : "Classic UI: OFF";
       const fontState = settings.googleSansEnabled ? "Google Sans: ON" : "Default Font";
       statusText.textContent = `${ratingState} • ${fontState}`;
+    }
+
+    function goToYouTube() {
+      statusText.textContent = "Opening YouTube...";
+      window.location.assign("https://www.youtube.com");
     }
 
     if (window.YTVisualPlugin) {
@@ -187,7 +192,16 @@
     }
 
     startBtn.addEventListener("click", () => {
-      window.open("https://www.youtube.com", "_blank");
+      if (!window.YTVisualPlugin) {
+        goToYouTube();
+        return;
+      }
+
+      window.YTVisualPlugin.setClassicEnabled(classicToggle.checked, () => {
+        window.YTVisualPlugin.setGoogleSansEnabled(googleSansToggle.checked, () => {
+          goToYouTube();
+        });
+      });
     });
   </script>
 </body>
