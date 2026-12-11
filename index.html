@@ -58,15 +58,28 @@
       font-size: 14px;
       line-height: 1.55;
       color: #b3b3b3;
-      margin-bottom: 18px;
+      margin-bottom: 20px;
     }
 
-    #ssc-captcha {
-      margin: 0 auto 16px;
-      min-height: 64px;
+    .toggle-row {
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #222222;
+      border: 1px solid #303030;
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 16px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .toggle-row input {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
     }
 
     .btn-start {
@@ -81,14 +94,8 @@
       cursor: pointer;
     }
 
-    .btn-start:disabled {
-      background: #3a3a3a;
-      color: #888888;
-      cursor: not-allowed;
-    }
-
     .status {
-      margin-top: 14px;
+      margin-top: 12px;
       font-size: 13px;
       color: #9e9e9e;
       min-height: 18px;
@@ -100,60 +107,41 @@
     <div class="badge">YouTube Visual Extension</div>
     <h1>Welcome to the YouTube Visual Plugin!</h1>
     <p class="desc">
-      Customize visual layout and typography on YouTube.<br />
-      Complete the bot check and click Start to open YouTube!
+      Inter typography, rounded thumbnails, and optional classic Like/Dislike styling on YouTube.
     </p>
 
-    <div id="ssc-captcha"></div>
-    <!-- Key: ssc_pub_Kre7FvFisGUz01x7p185TFBL -->
+    <label class="toggle-row" for="classicLikeToggle">
+      <span>Classic Like / Dislike Style</span>
+      <input id="classicLikeToggle" type="checkbox" checked />
+    </label>
 
-    <button id="startBtn" class="btn-start" type="button" disabled>Start</button>
-    <div id="statusText" class="status">Complete the captcha to unlock Start</div>
+    <button id="startBtn" class="btn-start" type="button">Start</button>
+    <div id="statusText" class="status">Ready to launch YouTube</div>
   </div>
 
-  <script type="module">
-    const SSC_KEY = "ssc_pub_Kre7FvFisGUz01x7p185TFBL";
-    const localUrl = new URL("./bot-check.js", window.location.href).href;
-    const fallbackUrl = "https://shipbot.github.io/bot-check.js";
-
+  <script src="plugin.js"></script>
+  <script>
+    const classicToggle = document.getElementById("classicLikeToggle");
     const startBtn = document.getElementById("startBtn");
     const statusText = document.getElementById("statusText");
 
-    function unlockStart() {
-      try {
-        localStorage.setItem("yt_visual_plugin_human_verified", "true");
-      } catch {}
-      startBtn.disabled = false;
-      statusText.textContent = "Verified! Click Start to open YouTube.";
-    }
+    if (window.YTVisualPlugin) {
+      window.YTVisualPlugin.getClassicEnabled((enabled) => {
+        classicToggle.checked = enabled;
+      });
 
-    async function loadCaptcha() {
-      try {
-        await import(localUrl);
-      } catch {
-        await import(fallbackUrl);
-      }
-
-      if (window.SivvySaveCaptcha && typeof window.SivvySaveCaptcha.mount === "function") {
-        await window.SivvySaveCaptcha.mount({
-          container: "#ssc-captcha",
-          publicKey: SSC_KEY,
-          onSuccess: unlockStart,
-          onVerify: unlockStart
+      classicToggle.addEventListener("change", () => {
+        window.YTVisualPlugin.setClassicEnabled(classicToggle.checked, (val) => {
+          statusText.textContent = val
+            ? "Classic Like / Dislike style: ON"
+            : "Classic Like / Dislike style: OFF";
         });
-      } else {
-        statusText.textContent = "Failed to load bot-check.js";
-      }
+      });
     }
 
     startBtn.addEventListener("click", () => {
-      try {
-        localStorage.setItem("yt_visual_plugin_human_verified", "true");
-      } catch {}
       window.open("https://www.youtube.com", "_blank");
     });
-
-    loadCaptcha();
   </script>
 </body>
 </html>
