@@ -1,7 +1,7 @@
 // bot-check.js
 import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-import { getDatabase, ref, get, set, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+import { getDatabase, ref, get, set, update, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
 const SSC_PUBLIC_KEY = "ssc_pub_Kre7FvFisGUz01x7p185TFBL";
 const HUMAN_VERIFIED_STORAGE_KEY = "yt_visual_plugin_human_verified";
@@ -72,6 +72,21 @@ function renderLimitExhausted(bodyEl) {
   `;
 }
 
+async function appendKeyHistory(uid, publicKey, text) {
+  try {
+    const histRef = ref(db, `users/${uid}/keys/${publicKey}/history`);
+    const snap = await get(histRef);
+    const list = snap.exists() && Array.isArray(snap.val()) ? snap.val() : [];
+    list.unshift({
+      time: new Date().toLocaleString("ru-RU"),
+      text
+    });
+    await set(histRef, list.slice(0, 15));
+  } catch {
+    // Не блокируем виджет, если у неавторизованного гостя нет прав на запись истории
+  }
+}
+
 async function findKeyRecord(publicKey) {
   const usersSnap = await get(ref(db, "users"));
   if (!usersSnap.exists()) return null;
@@ -92,8 +107,12 @@ async function findKeyRecord(publicKey) {
 async function activateKeyIfInstalled(uid, publicKey, keyData) {
   const keyRef = ref(db, `users/${uid}/keys/${publicKey}`);
   if (!keyData.activatedAt || keyData.status !== "active") {
-    await set(ref(db, `users/${uid}/keys/${publicKey}/status`), "active");
-    await set(ref(db, `users/${uid}/keys/${publicKey}/activatedAt`), Date.now());
+    await update(keyRef, {
+      status: "active",
+      protectedMode: true,
+      activatedAt: Date.now()
+    });
+    await appendKeyHistory(uid, publicKey, `Виджет активировал ключ на странице ${window.location.href}`);
   }
   const freshSnap = await get(keyRef);
   return freshSnap.exists() ? freshSnap.val() : keyData;
@@ -211,6 +230,11 @@ window.SivvySaveCaptcha = {
       return;
     }
 
+    if (record.keyData.status === "revoked" || record.keyData.status === "disabled") {
+      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Ключ отключён или отозван в Sivvy Save Console</div>`;
+      return;
+    }
+
     const projectName = record.keyData.projectName || "проект";
     promptEl.textContent = `Подтвердите, что вы не бот, чтобы перейти в ${projectName}`;
 
@@ -315,11 +339,14 @@ window.SivvySaveCaptcha = {
 
         const stream = await openFrontOrDefaultCamera();
         videoEl.srcObject = stream;
+        await videoEl.play().catch(() => {});
+
         running = true;
         step = 1;
+        statusEl.style.color = "#d97706";
         statusEl.textContent = "Step 1/3: Look straight into the camera";
 
-        videoEl.addEventListener("loadeddata", async function loop() {
+        async function loop() {
           if (!running) return;
           const now = performance.now();
           if (videoEl.readyState >= 2 && now !== lastTs) {
@@ -331,7 +358,7 @@ window.SivvySaveCaptcha = {
               const leftCheek = lm[234];
               const rightCheek = lm[454];
               const width = Math.abs(rightCheek.x - leftCheek.x);
-              const offset = (nose.x - leftCheek.x) / width;
+              const offset = width > 0 ? (nose.x - leftCheek.x) / width : 0.5;
               const depthDiff = ((leftCheek.z + rightCheek.z) / 2) - nose.z;
               const is3D = depthDiff > 0.03;
 
@@ -359,7 +386,11 @@ window.SivvySaveCaptcha = {
                   const token = "ssc_tok_" + crypto.randomUUID().replace(/-/g, "");
 
                   try {
-                    localStorage.setItem(HUMAN_VERIFIED_STORAGE_KEY, "true");
+                    localStorage.setItem(HUMAN_VERIFIED_STORAGE_KEY, JSON.stringify({
+                      ok: true,
+                      ts: Date.now(),
+                      token
+                    }));
                   } catch {}
 
                   resultEl.innerHTML = `
@@ -376,7 +407,9 @@ window.SivvySaveCaptcha = {
             }
           }
           if (running) requestAnimationFrame(loop);
-        }, { once: true });
+        }
+
+        requestAnimationFrame(loop);
       } catch {
         stopCam();
         startBtn.disabled = false;
@@ -399,7 +432,11 @@ async function verifyHuman() {
     return false;
   }
   try {
-    return localStorage.getItem(HUMAN_VERIFIED_STORAGE_KEY) === "true";
+    const raw = localStorage.getItem(HUMAN_VERIFIED_STORAGE_KEY);
+    if (!raw) return false;
+    if (raw === "true") return true;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && parsed.ok && typeof parsed.token === "string");
   } catch {
     return false;
   }
@@ -415,5 +452,4 @@ if (typeof document !== "undefined" && document.querySelector("#ssc-captcha")) {
   mountCaptcha("#ssc-captcha", SSC_PUBLIC_KEY).catch((err) => {
     console.error("Captcha mount error:", err);
   });
-                                      }
-                  
+      }
