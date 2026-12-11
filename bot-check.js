@@ -3,7 +3,6 @@ import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@m
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getDatabase, ref, get, set, update, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
-const SSC_PUBLIC_KEY = "ssc_pub_Kre7FvFisGUz01x7p185TFBL";
 const HUMAN_VERIFIED_STORAGE_KEY = "yt_visual_plugin_human_verified";
 const MONTHLY_FREE_CHECKS = 500;
 
@@ -72,9 +71,9 @@ function renderLimitExhausted(bodyEl) {
   `;
 }
 
-async function appendKeyHistory(uid, publicKey, text) {
+async function appendKeyHistory(uid, keyId, text) {
   try {
-    const histRef = ref(db, `users/${uid}/keys/${publicKey}/history`);
+    const histRef = ref(db, `users/${uid}/keys/${keyId}/history`);
     const snap = await get(histRef);
     const list = snap.exists() && Array.isArray(snap.val()) ? snap.val() : [];
     list.unshift({
@@ -83,36 +82,65 @@ async function appendKeyHistory(uid, publicKey, text) {
     });
     await set(histRef, list.slice(0, 15));
   } catch {
-    // Не блокируем виджет, если у неавторизованного гостя нет прав на запись истории
+    // Игнорируем ошибку записи истории, если нет прав у гостя
   }
 }
 
-async function findKeyRecord(publicKey) {
+async function findRecordByCurrentSite() {
+  const currentHost = normalizeHost(window.location.hostname || "localhost");
+  const currentPage = normalizePageUrl(window.location.href);
+
   const usersSnap = await get(ref(db, "users"));
   if (!usersSnap.exists()) return null;
 
   const usersData = usersSnap.val();
+  let domainFallback = null;
+
   for (const [uid, userObj] of Object.entries(usersData)) {
-    if (userObj && userObj.keys && userObj.keys[publicKey]) {
-      return {
-        uid,
-        keyData: userObj.keys[publicKey],
-        quota: userObj.quota || null
-      };
+    if (!userObj || !userObj.keys) continue;
+
+    for (const [keyId, keyData] of Object.entries(userObj.keys)) {
+      if (!keyData || typeof keyData !== "object") continue;
+
+      const allowedDomain = normalizeHost(keyData.domain);
+      const expectedPage = normalizePageUrl(keyData.pageUrl);
+
+      if (allowedDomain && currentHost && allowedDomain !== currentHost && currentHost !== "localhost") {
+        continue;
+      }
+
+      if (expectedPage && currentPage && expectedPage === currentPage) {
+        return {
+          uid,
+          keyId,
+          keyData,
+          quota: userObj.quota || null
+        };
+      }
+
+      if (!domainFallback && allowedDomain && (allowedDomain === currentHost || currentHost === "localhost")) {
+        domainFallback = {
+          uid,
+          keyId,
+          keyData,
+          quota: userObj.quota || null
+        };
+      }
     }
   }
-  return null;
+
+  return domainFallback;
 }
 
-async function activateKeyIfInstalled(uid, publicKey, keyData) {
-  const keyRef = ref(db, `users/${uid}/keys/${publicKey}`);
+async function activateKeyIfInstalled(uid, keyId, keyData) {
+  const keyRef = ref(db, `users/${uid}/keys/${keyId}`);
   if (!keyData.activatedAt || keyData.status !== "active") {
     await update(keyRef, {
       status: "active",
       protectedMode: true,
       activatedAt: Date.now()
     });
-    await appendKeyHistory(uid, publicKey, `Виджет активировал ключ на странице ${window.location.href}`);
+    await appendKeyHistory(uid, keyId, `Виджет активировал защиту на странице ${window.location.href}`);
   }
   const freshSnap = await get(keyRef);
   return freshSnap.exists() ? freshSnap.val() : keyData;
@@ -134,7 +162,7 @@ async function ensureMonthQuota(uid, existingQuota) {
   };
 }
 
-async function consumeOneCheckAfterSuccess(uid, publicKey) {
+async function consumeOneCheckAfterSuccess(uid, keyId) {
   const monthKey = getCurrentMonthKey();
   const quotaRef = ref(db, `users/${uid}/quota`);
 
@@ -156,7 +184,7 @@ async function consumeOneCheckAfterSuccess(uid, publicKey) {
   const usedNow = Number(finalQuota.usedChecks) || 0;
   const remainingChecks = Math.max(0, MONTHLY_FREE_CHECKS - usedNow);
 
-  const keyChecksRef = ref(db, `users/${uid}/keys/${publicKey}/checksUsed`);
+  const keyChecksRef = ref(db, `users/${uid}/keys/${keyId}/checksUsed`);
   await runTransaction(keyChecksRef, (prev) => (Number(prev) || 0) + 1);
 
   return {
@@ -186,13 +214,11 @@ async function openFrontOrDefaultCamera() {
 
 window.SivvySaveCaptcha = {
   scriptUrl: import.meta.url,
-  publicKey: SSC_PUBLIC_KEY,
   async mount(options = {}) {
     const container =
       typeof options.container === "string"
         ? document.querySelector(options.container)
         : options.container;
-    const publicKey = String(options.publicKey || SSC_PUBLIC_KEY).trim();
 
     if (!container) return;
 
@@ -205,57 +231,36 @@ window.SivvySaveCaptcha = {
           <span style="font-size:12px; font-weight:700; color:#0284c7;">Защищено Sivvy Save</span>
           <span style="font-size:11px; color:#64748b;">3D Face</span>
         </div>
-        <div class="ssc-body">Проверка ключа и страницы...</div>
+        <div class="ssc-body">Проверка сайта и защиты...</div>
       </div>
     `;
 
     const promptEl = container.querySelector(".ssc-project-prompt");
     const bodyEl = container.querySelector(".ssc-body");
 
-    if (!publicKey) {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Missing Public Key</div>`;
-      return;
-    }
-
     let record;
     try {
-      record = await findKeyRecord(publicKey);
+      record = await findRecordByCurrentSite();
     } catch (err) {
       bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Database read error: ${escapeHtml(err.message)}</div>`;
       return;
     }
 
     if (!record) {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Invalid Public Key (${escapeHtml(publicKey)})</div>`;
+      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Этот сайт не привязан в Sivvy Save Console</div>`;
       return;
     }
 
     if (record.keyData.status === "revoked" || record.keyData.status === "disabled") {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Ключ отключён или отозван в Sivvy Save Console</div>`;
+      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Защита для этого сайта отключена в Sivvy Save Console</div>`;
       return;
     }
 
     const projectName = record.keyData.projectName || "проект";
     promptEl.textContent = `Подтвердите, что вы не бот, чтобы перейти в ${projectName}`;
 
-    const allowedDomain = normalizeHost(record.keyData.domain);
-    const currentHost = normalizeHost(window.location.hostname || "localhost");
-    if (allowedDomain && currentHost && allowedDomain !== currentHost && currentHost !== "localhost") {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Domain mismatch: ожидается ${escapeHtml(allowedDomain)}, открыт ${escapeHtml(currentHost)}</div>`;
-      return;
-    }
-
-    if (record.keyData.pageUrl && currentHost !== "localhost") {
-      const expectedPage = normalizePageUrl(record.keyData.pageUrl);
-      const currentPage = normalizePageUrl(window.location.href);
-      if (expectedPage && currentPage && expectedPage !== currentPage) {
-        bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">URL mismatch: ожидается ${escapeHtml(record.keyData.pageUrl)}</div>`;
-        return;
-      }
-    }
-
     try {
-      record.keyData = await activateKeyIfInstalled(record.uid, publicKey, record.keyData);
+      record.keyData = await activateKeyIfInstalled(record.uid, record.keyId, record.keyData);
     } catch (err) {
       bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Activation error: ${escapeHtml(err.message)}</div>`;
       return;
@@ -382,7 +387,7 @@ window.SivvySaveCaptcha = {
                   stopCam();
                   camWrap.style.display = "none";
 
-                  const quotaAfter = await consumeOneCheckAfterSuccess(record.uid, publicKey);
+                  const quotaAfter = await consumeOneCheckAfterSuccess(record.uid, record.keyId);
                   const token = "ssc_tok_" + crypto.randomUUID().replace(/-/g, "");
 
                   try {
@@ -420,10 +425,9 @@ window.SivvySaveCaptcha = {
   }
 };
 
-async function mountCaptcha(containerSelector = "#ssc-captcha", publicKey = SSC_PUBLIC_KEY) {
+async function mountCaptcha(containerSelector = "#ssc-captcha") {
   return window.SivvySaveCaptcha.mount({
-    container: containerSelector,
-    publicKey
+    container: containerSelector
   });
 }
 
@@ -443,13 +447,13 @@ async function verifyHuman() {
 }
 
 window.BotCheck = {
-  publicKey: SSC_PUBLIC_KEY,
   mountCaptcha,
   verifyHuman
 };
 
 if (typeof document !== "undefined" && document.querySelector("#ssc-captcha")) {
-  mountCaptcha("#ssc-captcha", SSC_PUBLIC_KEY).catch((err) => {
+  mountCaptcha("#ssc-captcha").catch((err) => {
     console.error("Captcha mount error:", err);
   });
-      }
+    }
+    
