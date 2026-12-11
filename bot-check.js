@@ -398,9 +398,9 @@ window.SivvySaveCaptcha = {
                     }));
                   } catch {}
 
+                  // Токен и остаток проверок на экране больше не показываем
                   resultEl.innerHTML = `
-                    <div>Verified! Token: ${token}</div>
-                    <div style="color:#64748b; margin-top:4px;">Осталось проверок в этом месяце: ${quotaAfter.remainingChecks} / ${MONTHLY_FREE_CHECKS}</div>
+                    <div style="color:#16a34a;">✓ Проверка пройдена</div>
                   `;
 
                   if (typeof options.onSuccess === "function") {
@@ -455,5 +455,5 @@ if (typeof document !== "undefined" && document.querySelector("#ssc-captcha")) {
   mountCaptcha("#ssc-captcha").catch((err) => {
     console.error("Captcha mount error:", err);
   });
-    }
-    
+}
+  
