@@ -6,13 +6,13 @@
   <title>YouTube Visual Plugin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Google Sans', 'Google Sans Flex', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     body {
@@ -27,7 +27,7 @@
 
     .card {
       width: 100%;
-      max-width: 420px;
+      max-width: 430px;
       background: #181818;
       border: 1px solid #2c2c2c;
       border-radius: 20px;
@@ -61,6 +61,14 @@
       margin-bottom: 20px;
     }
 
+    .toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+      text-align: left;
+    }
+
     .toggle-row {
       display: flex;
       align-items: center;
@@ -70,16 +78,25 @@
       border: 1px solid #303030;
       border-radius: 12px;
       padding: 13px 15px;
-      margin-bottom: 16px;
       cursor: pointer;
       font-size: 14px;
       font-weight: 500;
     }
 
-    .toggle-row input {
+    .toggle-sub {
+      display: block;
+      font-size: 12px;
+      color: #9e9e9e;
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .toggle-row input[type="checkbox"] {
       width: 18px;
       height: 18px;
+      accent-color: #ff0000;
       cursor: pointer;
+      flex-shrink: 0;
     }
 
     .btn-start {
@@ -92,6 +109,10 @@
       font-size: 15px;
       font-weight: 600;
       cursor: pointer;
+    }
+
+    .btn-start:hover {
+      background: #e00000;
     }
 
     .status {
@@ -107,13 +128,26 @@
     <div class="badge">YouTube Visual Extension</div>
     <h1>Welcome to the YouTube Visual Plugin!</h1>
     <p class="desc">
-      Inter typography, rounded thumbnails, and optional classic Like/Dislike styling on YouTube.
+      Choose your visual preferences and launch YouTube with custom styling.
     </p>
 
-    <label class="toggle-row" for="classicLikeToggle">
-      <span>Classic Like / Dislike Style</span>
-      <input id="classicLikeToggle" type="checkbox" checked />
-    </label>
+    <div class="toggles">
+      <label class="toggle-row" for="classicLikeToggle">
+        <div>
+          <span>Classic Like / Dislike Style</span>
+          <span class="toggle-sub">Framed rating buttons layout</span>
+        </div>
+        <input id="classicLikeToggle" type="checkbox" checked />
+      </label>
+
+      <label class="toggle-row" for="googleSansToggle">
+        <div>
+          <span>Google Sans Font</span>
+          <span class="toggle-sub">Switch typography to Google Sans</span>
+        </div>
+        <input id="googleSansToggle" type="checkbox" checked />
+      </label>
+    </div>
 
     <button id="startBtn" class="btn-start" type="button">Start</button>
     <div id="statusText" class="status">Ready to launch YouTube</div>
@@ -122,19 +156,32 @@
   <script src="plugin.js"></script>
   <script>
     const classicToggle = document.getElementById("classicLikeToggle");
+    const googleSansToggle = document.getElementById("googleSansToggle");
     const startBtn = document.getElementById("startBtn");
     const statusText = document.getElementById("statusText");
 
+    function updateStatus(settings) {
+      const ratingState = settings.classicEnabled ? "Classic UI: ON" : "Classic UI: OFF";
+      const fontState = settings.googleSansEnabled ? "Google Sans: ON" : "Default Font";
+      statusText.textContent = `${ratingState} • ${fontState}`;
+    }
+
     if (window.YTVisualPlugin) {
-      window.YTVisualPlugin.getClassicEnabled((enabled) => {
-        classicToggle.checked = enabled;
+      window.YTVisualPlugin.getSettings((settings) => {
+        classicToggle.checked = settings.classicEnabled;
+        googleSansToggle.checked = settings.googleSansEnabled;
+        updateStatus(settings);
       });
 
       classicToggle.addEventListener("change", () => {
-        window.YTVisualPlugin.setClassicEnabled(classicToggle.checked, (val) => {
-          statusText.textContent = val
-            ? "Classic Like / Dislike style: ON"
-            : "Classic Like / Dislike style: OFF";
+        window.YTVisualPlugin.setClassicEnabled(classicToggle.checked, () => {
+          window.YTVisualPlugin.getSettings(updateStatus);
+        });
+      });
+
+      googleSansToggle.addEventListener("change", () => {
+        window.YTVisualPlugin.setGoogleSansEnabled(googleSansToggle.checked, () => {
+          window.YTVisualPlugin.getSettings(updateStatus);
         });
       });
     }
