@@ -3,7 +3,7 @@ import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@m
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getDatabase, ref, get, set, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 
-const SSC_PUBLIC_KEY = "ssc_pub_A1OF7ws7vkELiOVt9yhyVFow";
+const SSC_PUBLIC_KEY = "ssc_pub_Kre7FvFisGUz01x7p185TFBL";
 const HUMAN_VERIFIED_STORAGE_KEY = "yt_visual_plugin_human_verified";
 const MONTHLY_FREE_CHECKS = 500;
 
@@ -404,5 +404,5 @@ if (typeof document !== "undefined" && document.querySelector("#ssc-captcha")) {
   mountCaptcha("#ssc-captcha", SSC_PUBLIC_KEY).catch((err) => {
     console.error("Captcha mount error:", err);
   });
-                                                                                                                         }
-                
+  }
+      
