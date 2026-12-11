@@ -1,8 +1,38 @@
 // plugin.js
 (function () {
   const STYLE_ID = "yt-visual-customizer-style";
+  const STORAGE_KEY = "yt_classic_like_dislike_enabled";
+  const DEFAULT_CLASSIC_ENABLED = true;
 
-  function applyVisualTheme() {
+  function getClassicEnabled(callback) {
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+      chrome.storage.sync.get({ [STORAGE_KEY]: DEFAULT_CLASSIC_ENABLED }, (res) => {
+        callback(Boolean(res[STORAGE_KEY]));
+      });
+      return;
+    }
+
+    const saved = localStorage.getItem(STORAGE_KEY);
+    callback(saved === null ? DEFAULT_CLASSIC_ENABLED : saved === "true");
+  }
+
+  function setClassicEnabled(enabled, callback) {
+    const value = Boolean(enabled);
+    localStorage.setItem(STORAGE_KEY, String(value));
+
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+      chrome.storage.sync.set({ [STORAGE_KEY]: value }, () => {
+        applyVisualTheme(value);
+        if (typeof callback === "function") callback(value);
+      });
+      return;
+    }
+
+    applyVisualTheme(value);
+    if (typeof callback === "function") callback(value);
+  }
+
+  function applyVisualTheme(classicEnabled) {
     if (typeof document === "undefined" || !document.head) return;
 
     let style = document.getElementById(STYLE_ID);
@@ -11,6 +41,32 @@
       style.id = STYLE_ID;
       document.head.appendChild(style);
     }
+
+    const classicLikeDislikeCss = classicEnabled
+      ? `
+      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-left,
+      ytd-toggle-button-renderer.style-text {
+        border-radius: 8px 0 0 8px !important;
+      }
+
+      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-right {
+        border-radius: 0 8px 8px 0 !important;
+      }
+
+      segmented-like-dislike-button-view-model button[aria-pressed="true"],
+      ytd-toggle-button-renderer[aria-pressed="true"] {
+        background-color: rgba(255, 255, 255, 0.16) !important;
+        color: #ffffff !important;
+      }
+
+      dislike-button-view-model button,
+      ytd-toggle-button-renderer[aria-label*="Dislike" i],
+      ytd-toggle-button-renderer[aria-label*="Не нравится" i] {
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+    `
+      : "";
 
     const nextCss = `
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -30,41 +86,26 @@
         border-radius: 12px !important;
       }
 
-      /* Classic Like / Dislike button visual style (safe fix without layout bugs) */
-      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-left,
-      ytd-toggle-button-renderer.style-text {
-        border-radius: 8px 0 0 8px !important;
-      }
-
-      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-right {
-        border-radius: 0 8px 8px 0 !important;
-      }
-
-      segmented-like-dislike-button-view-model button[aria-pressed="true"],
-      ytd-toggle-button-renderer[aria-pressed="true"] {
-        background-color: rgba(255, 255, 255, 0.16) !important;
-        color: #ffffff !important;
-      }
-
-      /* Keep dislike icon clearly visible */
-      dislike-button-view-model button,
-      ytd-toggle-button-renderer[aria-label*="Dislike" i],
-      ytd-toggle-button-renderer[aria-label*="Не нравится" i] {
-        opacity: 1 !important;
-        visibility: visible !important;
-      }
+      ${classicLikeDislikeCss}
     `;
 
-    // Обновляем textContent только если он изменился — убирает баг с лишними перерисовками
     if (style.textContent !== nextCss) {
       style.textContent = nextCss;
     }
   }
 
   function init() {
-    if (typeof navigator !== "undefined" && navigator.webdriver) return;
+    getClassicEnabled((enabled) => {
+      applyVisualTheme(enabled);
+    });
 
-    applyVisualTheme();
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "sync" && changes[STORAGE_KEY]) {
+          applyVisualTheme(Boolean(changes[STORAGE_KEY].newValue));
+        }
+      });
+    }
 
     let scheduled = false;
     const observer = new MutationObserver(() => {
@@ -72,7 +113,9 @@
       scheduled = true;
       requestAnimationFrame(() => {
         scheduled = false;
-        applyVisualTheme();
+        getClassicEnabled((enabled) => {
+          applyVisualTheme(enabled);
+        });
       });
     });
 
@@ -84,6 +127,11 @@
       });
     }
   }
+
+  window.YTVisualPlugin = {
+    getClassicEnabled,
+    setClassicEnabled
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init, { once: true });
