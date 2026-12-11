@@ -1,38 +1,73 @@
 // plugin.js
 (function () {
   const STYLE_ID = "yt-visual-customizer-style";
-  const STORAGE_KEY = "yt_classic_like_dislike_enabled";
-  const DEFAULT_CLASSIC_ENABLED = true;
+  const CLASSIC_KEY = "yt_classic_like_dislike_enabled";
+  const GOOGLE_SANS_KEY = "yt_google_sans_enabled";
 
-  function getClassicEnabled(callback) {
+  const DEFAULT_CLASSIC_ENABLED = true;
+  const DEFAULT_GOOGLE_SANS_ENABLED = true;
+
+  function getSettings(callback) {
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-      chrome.storage.sync.get({ [STORAGE_KEY]: DEFAULT_CLASSIC_ENABLED }, (res) => {
-        callback(Boolean(res[STORAGE_KEY]));
-      });
+      chrome.storage.sync.get(
+        {
+          [CLASSIC_KEY]: DEFAULT_CLASSIC_ENABLED,
+          [GOOGLE_SANS_KEY]: DEFAULT_GOOGLE_SANS_ENABLED
+        },
+        (res) => {
+          callback({
+            classicEnabled: Boolean(res[CLASSIC_KEY]),
+            googleSansEnabled: Boolean(res[GOOGLE_SANS_KEY])
+          });
+        }
+      );
       return;
     }
 
-    const saved = localStorage.getItem(STORAGE_KEY);
-    callback(saved === null ? DEFAULT_CLASSIC_ENABLED : saved === "true");
+    const savedClassic = localStorage.getItem(CLASSIC_KEY);
+    const savedFont = localStorage.getItem(GOOGLE_SANS_KEY);
+
+    callback({
+      classicEnabled:
+        savedClassic === null ? DEFAULT_CLASSIC_ENABLED : savedClassic === "true",
+      googleSansEnabled:
+        savedFont === null ? DEFAULT_GOOGLE_SANS_ENABLED : savedFont === "true"
+    });
   }
 
   function setClassicEnabled(enabled, callback) {
     const value = Boolean(enabled);
-    localStorage.setItem(STORAGE_KEY, String(value));
+    localStorage.setItem(CLASSIC_KEY, String(value));
 
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-      chrome.storage.sync.set({ [STORAGE_KEY]: value }, () => {
-        applyVisualTheme(value);
+      chrome.storage.sync.set({ [CLASSIC_KEY]: value }, () => {
+        getSettings(applyAll);
         if (typeof callback === "function") callback(value);
       });
       return;
     }
 
-    applyVisualTheme(value);
+    getSettings(applyAll);
     if (typeof callback === "function") callback(value);
   }
 
-  function applyVisualTheme(classicEnabled) {
+  function setGoogleSansEnabled(enabled, callback) {
+    const value = Boolean(enabled);
+    localStorage.setItem(GOOGLE_SANS_KEY, String(value));
+
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+      chrome.storage.sync.set({ [GOOGLE_SANS_KEY]: value }, () => {
+        getSettings(applyAll);
+        if (typeof callback === "function") callback(value);
+      });
+      return;
+    }
+
+    getSettings(applyAll);
+    if (typeof callback === "function") callback(value);
+  }
+
+  function applyVisualTheme({ classicEnabled, googleSansEnabled }) {
     if (typeof document === "undefined" || !document.head) return;
 
     let style = document.getElementById(STYLE_ID);
@@ -42,51 +77,46 @@
       document.head.appendChild(style);
     }
 
-    const classicLikeDislikeCss = classicEnabled
+    const fontCss = googleSansEnabled
       ? `
-      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-left,
-      ytd-toggle-button-renderer.style-text {
-        border-radius: 8px 0 0 8px !important;
+      @import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+      body,
+      ytd-app,
+      ytd-app * {
+        font-family: 'Google Sans', 'Google Sans Flex', 'Product Sans', 'Inter', sans-serif !important;
+      }
+    `
+      : "";
+
+    const classicCss = classicEnabled
+      ? `
+      .yt-classic-rating-group {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding: 3px 6px !important;
+        border-radius: 6px !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
       }
 
-      segmented-like-dislike-button-view-model .yt-spec-button-shape-next--segmented-buttons-right {
-        border-radius: 0 8px 8px 0 !important;
-      }
-
-      segmented-like-dislike-button-view-model button[aria-pressed="true"],
-      ytd-toggle-button-renderer[aria-pressed="true"] {
-        background-color: rgba(255, 255, 255, 0.16) !important;
-        color: #ffffff !important;
-      }
-
-      dislike-button-view-model button,
-      ytd-toggle-button-renderer[aria-label*="Dislike" i],
-      ytd-toggle-button-renderer[aria-label*="Не нравится" i] {
-        opacity: 1 !important;
-        visibility: visible !important;
+      .yt-classic-rating-btn {
+        border-radius: 4px !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
       }
     `
       : "";
 
     const nextCss = `
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-      ytd-app,
-      ytd-app * {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
-      }
-
-      ytd-rich-grid-media #video-title,
-      ytd-compact-video-renderer #video-title {
-        letter-spacing: -0.01em;
-      }
+      ${fontCss}
 
       ytd-thumbnail,
       ytd-thumbnail img {
         border-radius: 12px !important;
       }
 
-      ${classicLikeDislikeCss}
+      ${classicCss}
     `;
 
     if (style.textContent !== nextCss) {
@@ -94,15 +124,44 @@
     }
   }
 
-  function init() {
-    getClassicEnabled((enabled) => {
-      applyVisualTheme(enabled);
+  function styleRatingButtons({ classicEnabled }) {
+    const containers = document.querySelectorAll(
+      "ytd-segmented-like-dislike-button-renderer, #top-level-buttons-computed"
+    );
+
+    containers.forEach((container) => {
+      const buttons = container.querySelectorAll("button");
+      if (buttons.length < 2) return;
+
+      const likeBtn = buttons[0];
+      const dislikeBtn = buttons[1];
+      const group =
+        likeBtn.closest("ytd-segmented-like-dislike-button-renderer") || container;
+
+      if (classicEnabled) {
+        group.classList.add("yt-classic-rating-group");
+        likeBtn.classList.add("yt-classic-rating-btn");
+        dislikeBtn.classList.add("yt-classic-rating-btn");
+      } else {
+        group.classList.remove("yt-classic-rating-group");
+        likeBtn.classList.remove("yt-classic-rating-btn");
+        dislikeBtn.classList.remove("yt-classic-rating-btn");
+      }
     });
+  }
+
+  function applyAll(settings) {
+    applyVisualTheme(settings);
+    styleRatingButtons(settings);
+  }
+
+  function init() {
+    getSettings(applyAll);
 
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === "sync" && changes[STORAGE_KEY]) {
-          applyVisualTheme(Boolean(changes[STORAGE_KEY].newValue));
+        if (area === "sync" && (changes[CLASSIC_KEY] || changes[GOOGLE_SANS_KEY])) {
+          getSettings(applyAll);
         }
       });
     }
@@ -113,9 +172,7 @@
       scheduled = true;
       requestAnimationFrame(() => {
         scheduled = false;
-        getClassicEnabled((enabled) => {
-          applyVisualTheme(enabled);
-        });
+        getSettings(applyAll);
       });
     });
 
@@ -129,8 +186,9 @@
   }
 
   window.YTVisualPlugin = {
-    getClassicEnabled,
-    setClassicEnabled
+    getSettings,
+    setClassicEnabled,
+    setGoogleSansEnabled
   };
 
   if (document.readyState === "loading") {
