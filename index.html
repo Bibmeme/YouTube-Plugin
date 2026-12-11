@@ -105,17 +105,27 @@
     </p>
 
     <div id="ssc-captcha"></div>
+    <!-- Key: ssc_pub_Kre7FvFisGUz01x7p185TFBL -->
 
     <button id="startBtn" class="btn-start" type="button" disabled>Start</button>
     <div id="statusText" class="status">Complete the captcha to unlock Start</div>
   </div>
 
   <script type="module">
+    const SSC_KEY = "ssc_pub_Kre7FvFisGUz01x7p185TFBL";
     const localUrl = new URL("./bot-check.js", window.location.href).href;
     const fallbackUrl = "https://shipbot.github.io/bot-check.js";
 
     const startBtn = document.getElementById("startBtn");
     const statusText = document.getElementById("statusText");
+
+    function unlockStart() {
+      try {
+        localStorage.setItem("yt_visual_plugin_human_verified", "true");
+      } catch {}
+      startBtn.disabled = false;
+      statusText.textContent = "Verified! Click Start to open YouTube.";
+    }
 
     async function loadCaptcha() {
       try {
@@ -125,25 +135,21 @@
       }
 
       if (window.SivvySaveCaptcha && typeof window.SivvySaveCaptcha.mount === "function") {
-        window.SivvySaveCaptcha.mount({
+        await window.SivvySaveCaptcha.mount({
           container: "#ssc-captcha",
-          publicKey: "ssc_pub_A1OF7ws7vkELiOVt9yhyVFow",
-          onSuccess: () => {
-            localStorage.setItem("yt_visual_plugin_human_verified", "true");
-            startBtn.disabled = false;
-            statusText.textContent = "Verified! Click Start to open YouTube.";
-          },
-          onVerify: () => {
-            localStorage.setItem("yt_visual_plugin_human_verified", "true");
-            startBtn.disabled = false;
-            statusText.textContent = "Verified! Click Start to open YouTube.";
-          }
+          publicKey: SSC_KEY,
+          onSuccess: unlockStart,
+          onVerify: unlockStart
         });
+      } else {
+        statusText.textContent = "Failed to load bot-check.js";
       }
     }
 
     startBtn.addEventListener("click", () => {
-      localStorage.setItem("yt_visual_plugin_human_verified", "true");
+      try {
+        localStorage.setItem("yt_visual_plugin_human_verified", "true");
+      } catch {}
       window.open("https://www.youtube.com", "_blank");
     });
 
