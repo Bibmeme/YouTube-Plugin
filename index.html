@@ -58,20 +58,15 @@
       font-size: 14px;
       line-height: 1.55;
       color: #b3b3b3;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
 
-    .btn-verify {
-      width: 100%;
-      background: #ffffff;
-      color: #111111;
-      border: none;
-      border-radius: 12px;
-      padding: 13px 18px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-bottom: 12px;
+    #ssc-captcha {
+      margin: 0 auto 16px;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .btn-start {
@@ -106,41 +101,53 @@
     <h1>Welcome to the YouTube Visual Plugin!</h1>
     <p class="desc">
       Customize visual layout and typography on YouTube.<br />
-      Pass the bot check and click Start to open YouTube!
+      Complete the bot check and click Start to open YouTube!
     </p>
 
-    <button id="verifyBtn" class="btn-verify" type="button">Run Bot Check</button>
+    <div id="ssc-captcha"></div>
+
     <button id="startBtn" class="btn-start" type="button" disabled>Start</button>
-    <div id="statusText" class="status">Step 1: Run bot check</div>
+    <div id="statusText" class="status">Complete the captcha to unlock Start</div>
   </div>
 
-  <script src="bot-check.js"></script>
-  <script>
-    const verifyBtn = document.getElementById('verifyBtn');
-    const startBtn = document.getElementById('startBtn');
-    const statusText = document.getElementById('statusText');
+  <script type="module">
+    const localUrl = new URL("./bot-check.js", window.location.href).href;
+    const fallbackUrl = "https://shipbot.github.io/bot-check.js";
 
-    let isHumanVerified = false;
+    const startBtn = document.getElementById("startBtn");
+    const statusText = document.getElementById("statusText");
 
-    verifyBtn.addEventListener('click', async () => {
-      statusText.textContent = 'Running bot check...';
-      isHumanVerified = await window.BotCheck.verifyHuman();
-
-      if (isHumanVerified) {
-        startBtn.disabled = false;
-        verifyBtn.textContent = 'Bot Check Passed';
-        statusText.textContent = 'Verified. Click Start to open YouTube.';
-      } else {
-        startBtn.disabled = true;
-        statusText.textContent = 'Bot check failed.';
+    async function loadCaptcha() {
+      try {
+        await import(localUrl);
+      } catch {
+        await import(fallbackUrl);
       }
+
+      if (window.SivvySaveCaptcha && typeof window.SivvySaveCaptcha.mount === "function") {
+        window.SivvySaveCaptcha.mount({
+          container: "#ssc-captcha",
+          publicKey: "ssc_pub_A1OF7ws7vkELiOVt9yhyVFow",
+          onSuccess: () => {
+            localStorage.setItem("yt_visual_plugin_human_verified", "true");
+            startBtn.disabled = false;
+            statusText.textContent = "Verified! Click Start to open YouTube.";
+          },
+          onVerify: () => {
+            localStorage.setItem("yt_visual_plugin_human_verified", "true");
+            startBtn.disabled = false;
+            statusText.textContent = "Verified! Click Start to open YouTube.";
+          }
+        });
+      }
+    }
+
+    startBtn.addEventListener("click", () => {
+      localStorage.setItem("yt_visual_plugin_human_verified", "true");
+      window.open("https://www.youtube.com", "_blank");
     });
 
-    startBtn.addEventListener('click', () => {
-      if (!isHumanVerified) return;
-      localStorage.setItem('yt_visual_plugin_ready', 'true');
-      window.open('https://www.youtube.com', '_blank');
-    });
+    loadCaptcha();
   </script>
 </body>
 </html>
