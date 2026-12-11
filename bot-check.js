@@ -46,6 +46,16 @@ function normalizeHost(raw) {
     .replace(/^www\./, "");
 }
 
+function normalizePageUrl(raw) {
+  try {
+    const u = new URL(String(raw || "").trim());
+    const cleanPath = u.pathname.replace(/\/index\.html$/i, "/").replace(/\/+$/, "") || "/";
+    return `${u.hostname.replace(/^www\./, "").toLowerCase()}${cleanPath}`;
+  } catch {
+    return "";
+  }
+}
+
 function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -157,6 +167,7 @@ async function openFrontOrDefaultCamera() {
 
 window.SivvySaveCaptcha = {
   scriptUrl: import.meta.url,
+  publicKey: SSC_PUBLIC_KEY,
   async mount(options = {}) {
     const container =
       typeof options.container === "string"
@@ -175,7 +186,7 @@ window.SivvySaveCaptcha = {
           <span style="font-size:12px; font-weight:700; color:#0284c7;">Защищено Sivvy Save</span>
           <span style="font-size:11px; color:#64748b;">3D Face</span>
         </div>
-        <div class="ssc-body">Checking limit...</div>
+        <div class="ssc-body">Проверка ключа и страницы...</div>
       </div>
     `;
 
@@ -196,7 +207,7 @@ window.SivvySaveCaptcha = {
     }
 
     if (!record) {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Invalid Public Key</div>`;
+      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Invalid Public Key (${escapeHtml(publicKey)})</div>`;
       return;
     }
 
@@ -206,8 +217,17 @@ window.SivvySaveCaptcha = {
     const allowedDomain = normalizeHost(record.keyData.domain);
     const currentHost = normalizeHost(window.location.hostname || "localhost");
     if (allowedDomain && currentHost && allowedDomain !== currentHost && currentHost !== "localhost") {
-      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Domain mismatch (${escapeHtml(currentHost)})</div>`;
+      bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">Domain mismatch: ожидается ${escapeHtml(allowedDomain)}, открыт ${escapeHtml(currentHost)}</div>`;
       return;
+    }
+
+    if (record.keyData.pageUrl && currentHost !== "localhost") {
+      const expectedPage = normalizePageUrl(record.keyData.pageUrl);
+      const currentPage = normalizePageUrl(window.location.href);
+      if (expectedPage && currentPage && expectedPage !== currentPage) {
+        bodyEl.innerHTML = `<div style="color:#dc2626; font-size:13px; font-weight:600;">URL mismatch: ожидается ${escapeHtml(record.keyData.pageUrl)}</div>`;
+        return;
+      }
     }
 
     try {
@@ -367,17 +387,8 @@ window.SivvySaveCaptcha = {
   }
 };
 
-async function ensureSivvyCaptchaLoaded() {
-  return window.SivvySaveCaptcha;
-}
-
 async function mountCaptcha(containerSelector = "#ssc-captcha", publicKey = SSC_PUBLIC_KEY) {
-  const captcha = await ensureSivvyCaptchaLoaded();
-  if (!captcha || typeof captcha.mount !== "function") {
-    throw new Error("SivvySaveCaptcha failed to load");
-  }
-
-  return captcha.mount({
+  return window.SivvySaveCaptcha.mount({
     container: containerSelector,
     publicKey
   });
@@ -404,5 +415,5 @@ if (typeof document !== "undefined" && document.querySelector("#ssc-captcha")) {
   mountCaptcha("#ssc-captcha", SSC_PUBLIC_KEY).catch((err) => {
     console.error("Captcha mount error:", err);
   });
-  }
-      
+                                      }
+                  
