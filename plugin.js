@@ -29,9 +29,8 @@
     document.head.appendChild(style);
   }
 
-  async function init() {
-    const passed = window.BotCheck ? await window.BotCheck.verifyHuman() : true;
-    if (!passed) return;
+  function init() {
+    if (typeof navigator !== "undefined" && navigator.webdriver) return;
 
     applyVisualTheme();
 
