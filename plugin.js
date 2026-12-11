@@ -7,10 +7,6 @@
   const DEFAULT_CLASSIC_ENABLED = true;
   const DEFAULT_GOOGLE_SANS_ENABLED = true;
 
-  function isYouTubePage() {
-    return typeof location !== "undefined" && /(^|\.)youtube\.com$/i.test(location.hostname);
-  }
-
   function getSettings(callback) {
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
       chrome.storage.sync.get(
@@ -39,38 +35,6 @@
     });
   }
 
-  function setClassicEnabled(enabled, callback) {
-    const value = Boolean(enabled);
-    localStorage.setItem(CLASSIC_KEY, String(value));
-
-    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-      chrome.storage.sync.set({ [CLASSIC_KEY]: value }, () => {
-        getSettings(applyAll);
-        if (typeof callback === "function") callback(value);
-      });
-      return;
-    }
-
-    getSettings(applyAll);
-    if (typeof callback === "function") callback(value);
-  }
-
-  function setGoogleSansEnabled(enabled, callback) {
-    const value = Boolean(enabled);
-    localStorage.setItem(GOOGLE_SANS_KEY, String(value));
-
-    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-      chrome.storage.sync.set({ [GOOGLE_SANS_KEY]: value }, () => {
-        getSettings(applyAll);
-        if (typeof callback === "function") callback(value);
-      });
-      return;
-    }
-
-    getSettings(applyAll);
-    if (typeof callback === "function") callback(value);
-  }
-
   function applyVisualTheme({ classicEnabled, googleSansEnabled }) {
     if (typeof document === "undefined" || !document.head) return;
 
@@ -85,9 +49,7 @@
       ? `
       @import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
 
-      body,
-      ytd-app,
-      ytd-app * {
+      html, body, ytd-app, ytm-app, * {
         font-family: 'Google Sans', 'Google Sans Flex', 'Inter', sans-serif !important;
       }
     `
@@ -101,25 +63,19 @@
         gap: 6px !important;
         padding: 3px 6px !important;
         border-radius: 6px !important;
-        background: rgba(255, 255, 255, 0.06) !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.2) !important;
       }
 
       .yt-classic-rating-btn {
         border-radius: 4px !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
       }
     `
       : "";
 
     const nextCss = `
       ${fontCss}
-
-      ytd-thumbnail,
-      ytd-thumbnail img {
-        border-radius: 12px !important;
-      }
-
       ${classicCss}
     `;
 
@@ -129,10 +85,8 @@
   }
 
   function styleRatingButtons({ classicEnabled }) {
-    if (!isYouTubePage()) return;
-
     const containers = document.querySelectorAll(
-      "ytd-segmented-like-dislike-button-renderer, segmented-like-dislike-button-view-model, #top-level-buttons-computed"
+      "ytd-segmented-like-dislike-button-renderer, segmented-like-dislike-button-view-model, ytm-slim-video-action-bar-renderer, #top-level-buttons-computed"
     );
 
     containers.forEach((container) => {
@@ -174,8 +128,6 @@
       });
     }
 
-    if (!isYouTubePage()) return;
-
     let scheduled = false;
     const observer = new MutationObserver(() => {
       if (scheduled) return;
@@ -197,8 +149,32 @@
 
   window.YTVisualPlugin = {
     getSettings,
-    setClassicEnabled,
-    setGoogleSansEnabled
+    setClassicEnabled: (enabled, cb) => {
+      const val = Boolean(enabled);
+      localStorage.setItem(CLASSIC_KEY, String(val));
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.set({ [CLASSIC_KEY]: val }, () => {
+          getSettings(applyAll);
+          if (cb) cb(val);
+        });
+      } else {
+        getSettings(applyAll);
+        if (cb) cb(val);
+      }
+    },
+    setGoogleSansEnabled: (enabled, cb) => {
+      const val = Boolean(enabled);
+      localStorage.setItem(GOOGLE_SANS_KEY, String(val));
+      if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.set({ [GOOGLE_SANS_KEY]: val }, () => {
+          getSettings(applyAll);
+          if (cb) cb(val);
+        });
+      } else {
+        getSettings(applyAll);
+        if (cb) cb(val);
+      }
+    }
   };
 
   if (document.readyState === "loading") {
@@ -207,4 +183,3 @@
     init();
   }
 })();
-        
