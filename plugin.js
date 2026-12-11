@@ -7,6 +7,10 @@
   const DEFAULT_CLASSIC_ENABLED = true;
   const DEFAULT_GOOGLE_SANS_ENABLED = true;
 
+  function isYouTubePage() {
+    return typeof location !== "undefined" && /(^|\.)youtube\.com$/i.test(location.hostname);
+  }
+
   function getSettings(callback) {
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
       chrome.storage.sync.get(
@@ -84,7 +88,7 @@
       body,
       ytd-app,
       ytd-app * {
-        font-family: 'Google Sans', 'Google Sans Flex', 'Product Sans', 'Inter', sans-serif !important;
+        font-family: 'Google Sans', 'Google Sans Flex', 'Inter', sans-serif !important;
       }
     `
       : "";
@@ -125,8 +129,10 @@
   }
 
   function styleRatingButtons({ classicEnabled }) {
+    if (!isYouTubePage()) return;
+
     const containers = document.querySelectorAll(
-      "ytd-segmented-like-dislike-button-renderer, #top-level-buttons-computed"
+      "ytd-segmented-like-dislike-button-renderer, segmented-like-dislike-button-view-model, #top-level-buttons-computed"
     );
 
     containers.forEach((container) => {
@@ -136,7 +142,9 @@
       const likeBtn = buttons[0];
       const dislikeBtn = buttons[1];
       const group =
-        likeBtn.closest("ytd-segmented-like-dislike-button-renderer") || container;
+        likeBtn.closest(
+          "ytd-segmented-like-dislike-button-renderer, segmented-like-dislike-button-view-model"
+        ) || container;
 
       if (classicEnabled) {
         group.classList.add("yt-classic-rating-group");
@@ -165,6 +173,8 @@
         }
       });
     }
+
+    if (!isYouTubePage()) return;
 
     let scheduled = false;
     const observer = new MutationObserver(() => {
@@ -197,3 +207,4 @@
     init();
   }
 })();
+        
